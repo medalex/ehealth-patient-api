@@ -94,6 +94,27 @@ public class ExternalAccessEndpointsTests : IDisposable
     }
 
     [Fact]
+    public async Task ValidToken_ReturnsTheNotesOfThePatient_MostRecentFirst()
+    {
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<EHealth.PatientApi.Data.AppDbContext>();
+            db.PhrNotes.Add(new PhrNote { PatientId = PatientId, Text = "Older note", RecordedAt = DateTime.UtcNow.AddDays(-9) });
+            db.PhrNotes.Add(new PhrNote { PatientId = PatientId, Text = "Had a kidney test at Lab B last week.", RecordedAt = DateTime.UtcNow.AddDays(-7) });
+            db.PhrNotes.Add(new PhrNote { PatientId = Guid.NewGuid(), Text = "Note of another patient" });
+            db.SaveChanges();
+        }
+
+        var response = await Get(PatientDid, Token(PatientDid));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var records = (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("records").EnumerateArray().ToList();
+        Assert.Equal(2, records.Count);
+        Assert.All(records, r => Assert.Equal("note", r.GetProperty("type").GetString()));
+        Assert.Equal("Had a kidney test at Lab B last week.", records[0].GetProperty("text").GetString());
+    }
+
+    [Fact]
     public async Task NoToken_IsUnauthorized()
     {
         var response = await Get(PatientDid, null);
