@@ -1,3 +1,4 @@
+using EHealth.PatientApi;
 using EHealth.PatientApi.Data;
 using EHealth.PatientApi.Endpoints;
 using Microsoft.EntityFrameworkCore;
@@ -8,6 +9,8 @@ builder.Services.AddDbContext<AppDbContext>(opt =>
     opt.UseSqlite("Data Source=data.db"));
 
 builder.Services.AddHttpClient();
+builder.Services.AddSingleton(SourceKey.FromConfig(builder.Configuration));
+builder.Services.AddMfssiaAccess();
 
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(c =>
@@ -48,11 +51,16 @@ using (var scope = app.Services.CreateScope())
 }
 
 app.UseCors();
+app.UseAuthentication();
+app.UseAuthorization();
 app.UseSwagger();
 app.UseSwaggerUI(c => c.SwaggerEndpoint("/swagger/v1/swagger.json", "Patient API v1"));
 PatientEndpoints.Map(app);
 AllergyEndpoints.Map(app);
 ConsentEndpoints.Map(app);
+ExternalAccessEndpoints.Map(app);
+
+MfssiaRegistrationService.RegisterOnStart(app);
 
 app.Run();
 
