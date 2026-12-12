@@ -3,25 +3,27 @@ using Microsoft.EntityFrameworkCore;
 
 namespace EHealth.PatientApi.Endpoints;
 
-// Personal health record (PHR) entries given out to outside requesters, only with an MFSSIA access token
-// (see MfssiaAccessToken). Same contract as the PHR mock of the agent evaluation: GET /phr-records?patientDid=...
-// The PHR here holds the allergies the patient reported and the patient's notes.
+// GET /records for outside requesters (see ExternalRecords). The personal health record (PHR) here keeps the
+// allergies the patient reported and the patient's notes; it holds no lab result, so it states its absence.
+// Only patients the PHR knows are answered for.
 public static class ExternalAccessEndpoints
 {
-    public static void Map(WebApplication app)
+    public static void Map(WebApplication app) => ExternalRecords.Map(app, Fetch,
+        (services, patientId) => services.GetRequiredService<AppDbContext>().Patients.AnyAsync(p => p.Id == patientId));
+
+    private static async Task<IReadOnlyList<(DateTime Time, object Record)>> Fetch(
+        IServiceProvider services, string type, Guid patientId, string? metric, DateTime? start, DateTime? end)
     {
-        app.MapGet("/phr-records", async (string patientDid, HttpContext http, AppDbContext db, IConfiguration config) =>
+        var db = services.GetRequiredService<AppDbContext>();
+        switch (type)
+        {
+            case "allergy":
             {
-                if (MfssiaAccessToken.Refuse(http, patientDid) is { } refused) return refused;
-                if (!MfssiaAccessToken.TryPatientId(patientDid, out var patientId)
-                    || !await db.Patients.AnyAsync(p => p.Id == patientId))
-                    return Results.NotFound(new { error = "unknown_patient", patientDid });
-
-                var allergies = await db.AllergyRecords.Where(a => a.PatientId == patientId).ToListAsync();
-                var notes = await db.PhrNotes.Where(n => n.PatientId == patientId).ToListAsync();
-
-                var records = allergies
-                    .Select(a => (Time: a.RecordedAt, Record: (object)new
+                var query = db.AllergyRecords.Where(a => a.PatientId == patientId);
+                if (start is { } s) query = query.Where(a => a.RecordedAt >= s);
+                if (end is { } e) query = query.Where(a => a.RecordedAt <= e);
+                return (await query.ToListAsync())
+                    .Select(a => (a.RecordedAt, (object)new
                     {
                         type = "allergy",
                         substance = a.Substance,
@@ -29,18 +31,24 @@ public static class ExternalAccessEndpoints
                         codeSystem = "SNOMED-CT",
                         recordTime = MfssiaAccessToken.Iso(a.RecordedAt),
                     }))
-                    .Concat(notes.Select(n => (Time: n.RecordedAt, Record: (object)new
+                    .ToList();
+            }
+            case "note":
+            {
+                var query = db.PhrNotes.Where(n => n.PatientId == patientId);
+                if (start is { } s) query = query.Where(n => n.RecordedAt >= s);
+                if (end is { } e) query = query.Where(n => n.RecordedAt <= e);
+                return (await query.ToListAsync())
+                    .Select(n => (n.RecordedAt, (object)new
                     {
                         type = "note",
                         text = n.Text,
                         recordTime = MfssiaAccessToken.Iso(n.RecordedAt),
-                    })))
-                    .OrderByDescending(r => r.Time)
-                    .Select(r => r.Record);
-
-                return Results.Ok(MfssiaAccessToken.Response(config, patientDid, records));
-            })
-            .RequireAuthorization(MfssiaAccessToken.Policy)
-            .WithTags("External access (MFSSIA access token)");
+                    }))
+                    .ToList();
+            }
+            default:
+                return [];
+        }
     }
 }
