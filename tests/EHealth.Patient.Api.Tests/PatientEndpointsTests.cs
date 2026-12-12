@@ -9,15 +9,18 @@ public class PatientEndpointsTests : IDisposable
 {
     private readonly TestFactory _factory = new();
     private readonly HttpClient _client;
+    private static readonly Guid PatientId = Guid.Parse("00000000-0000-0000-0000-000000000001");
 
     public PatientEndpointsTests()
     {
-        _client = _factory.CreateClient();
+        _client = _factory.CreateSignedInClient();
     }
 
     [Fact]
-    public async Task GetPatients_ReturnsSeededPatient()
+    public async Task GetPatients_ReturnsTheOwnRecordOnly()
     {
+        _factory.RegisterPatient("j.doe");
+
         var response = await _client.GetAsync("/api/patients");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
@@ -28,20 +31,9 @@ public class PatientEndpointsTests : IDisposable
     }
 
     [Fact]
-    public async Task GetPatient_UnknownId_ReturnsNotFound()
+    public async Task GetPatient_OwnId_ReturnsPatient()
     {
-        var response = await _client.GetAsync($"/api/patients/{Guid.NewGuid()}");
-
-        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
-    }
-
-    [Fact]
-    public async Task GetPatient_KnownId_ReturnsPatient()
-    {
-        var all = await _client.GetFromJsonAsync<List<Patient>>("/api/patients");
-        var id = all![0].Id;
-
-        var response = await _client.GetAsync($"/api/patients/{id}");
+        var response = await _client.GetAsync($"/api/patients/{PatientId}");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var patient = await response.Content.ReadFromJsonAsync<Patient>();
@@ -49,42 +41,56 @@ public class PatientEndpointsTests : IDisposable
     }
 
     [Fact]
-    public async Task PostPatient_CreatesPatient()
+    public async Task GetPatient_AnotherPatient_IsForbidden()
     {
-        var newPatient = new Patient
-        {
-            FirstName = "John",
-            LastName = "Doe",
-            DateOfBirth = new DateOnly(1990, 1, 1),
-            Gender = Gender.Male,
-            Email = "john.doe@example.com"
-        };
+        var (_, other) = _factory.RegisterPatient("j.doe");
 
-        var response = await _client.PostAsJsonAsync("/api/patients", newPatient);
-
-        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
-        var created = await response.Content.ReadFromJsonAsync<Patient>();
-        Assert.Equal("Doe", created!.LastName);
-        Assert.NotEqual(Guid.Empty, created.Id);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _client.GetAsync($"/api/patients/{other}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _client.GetAsync($"/api/patients/{Guid.NewGuid()}")).StatusCode);
     }
 
     [Fact]
-    public async Task DeletePatient_KnownId_ReturnsNoContent()
+    public async Task PutPatient_AnotherPatient_IsForbidden()
     {
-        var all = await _client.GetFromJsonAsync<List<Patient>>("/api/patients");
-        var id = all![0].Id;
+        var (_, other) = _factory.RegisterPatient("j.doe");
 
-        var response = await _client.DeleteAsync($"/api/patients/{id}");
+        var response = await _client.PutAsJsonAsync($"/api/patients/{other}", new Patient
+        {
+            FirstName = "Changed", LastName = "Changed", Email = "x@example.com",
+        });
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task PostPatient_IsNotThere_RegistrationIsTheWayIn()
+    {
+        var response = await _client.PostAsJsonAsync("/api/patients", new Patient
+        {
+            FirstName = "John", LastName = "Doe", Email = "john.doe@example.com",
+        });
+
+        Assert.Equal(HttpStatusCode.MethodNotAllowed, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task DeletePatient_OwnId_ClosesThePhr()
+    {
+        var response = await _client.DeleteAsync($"/api/patients/{PatientId}");
 
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        var login = await _factory.CreateClient().PostAsJsonAsync("/auth/login", new { login = "e.carter", password = "demo" });
+        Assert.Equal(HttpStatusCode.Unauthorized, login.StatusCode);
     }
 
     [Fact]
-    public async Task DeletePatient_UnknownId_ReturnsNotFound()
+    public async Task DeletePatient_AnotherPatient_IsForbidden()
     {
-        var response = await _client.DeleteAsync($"/api/patients/{Guid.NewGuid()}");
+        var (_, other) = _factory.RegisterPatient("j.doe");
 
-        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        var response = await _client.DeleteAsync($"/api/patients/{other}");
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
 
     public void Dispose() => _factory.Dispose();

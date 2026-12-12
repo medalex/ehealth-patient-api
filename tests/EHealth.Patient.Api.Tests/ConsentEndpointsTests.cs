@@ -13,7 +13,7 @@ public class ConsentEndpointsTests : IDisposable
 
     public ConsentEndpointsTests()
     {
-        _client = _factory.CreateClient();
+        _client = _factory.CreateSignedInClient();
     }
 
     [Fact]
@@ -29,13 +29,11 @@ public class ConsentEndpointsTests : IDisposable
     }
 
     [Fact]
-    public async Task GetConsents_UnknownPatient_ReturnsEmptyList()
+    public async Task GetConsents_AnotherPatient_IsForbidden()
     {
         var response = await _client.GetAsync($"/api/consents/patient/{Guid.NewGuid()}");
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var consents = await response.Content.ReadFromJsonAsync<List<DataConsent>>();
-        Assert.Empty(consents!);
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
 
     [Fact]
@@ -56,6 +54,24 @@ public class ConsentEndpointsTests : IDisposable
     }
 
     [Fact]
+    public async Task PostConsent_WithoutPatientId_IsTheOwnPatients()
+    {
+        var response = await _client.PostAsJsonAsync("/api/consents", new { OrganizationId = "lab-1" });
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        Assert.Equal(PatientId, (await response.Content.ReadFromJsonAsync<DataConsent>())!.PatientId);
+    }
+
+    [Fact]
+    public async Task PostConsent_ForAnotherPatient_IsForbidden()
+    {
+        var response = await _client.PostAsJsonAsync("/api/consents",
+            new DataConsent { PatientId = Guid.NewGuid(), OrganizationId = "lab-1" });
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
     public async Task DeleteConsent_KnownId_ReturnsNoContent()
     {
         // Grant a consent first (none are seeded), then delete it.
@@ -69,11 +85,37 @@ public class ConsentEndpointsTests : IDisposable
     }
 
     [Fact]
+    public async Task DeleteConsent_OfAnotherPatient_IsNotFound()
+    {
+        var created = await (await _client.PostAsJsonAsync("/api/consents",
+            new DataConsent { PatientId = PatientId, OrganizationId = "hospital-1" }))
+            .Content.ReadFromJsonAsync<DataConsent>();
+        var (other, _) = _factory.RegisterPatient("j.doe");
+
+        var response = await other.DeleteAsync($"/api/consents/{created!.Id}");
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
     public async Task DeleteConsent_UnknownId_ReturnsNotFound()
     {
         var response = await _client.DeleteAsync($"/api/consents/{Guid.NewGuid()}");
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task CheckConsent_StaysOpen_ForTheServicesThatAsk()
+    {
+        await _client.PostAsJsonAsync("/api/consents", new DataConsent { PatientId = PatientId, OrganizationId = "lab-1" });
+        var anonymous = _factory.CreateClient();
+
+        var granted = await anonymous.GetAsync($"/api/consents/check?patientId={PatientId}&organizationId=lab-1");
+        var refused = await anonymous.GetAsync($"/api/consents/check?patientId={PatientId}&organizationId=lab-2");
+
+        Assert.Equal(HttpStatusCode.OK, granted.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
     }
 
     public void Dispose() => _factory.Dispose();

@@ -13,7 +13,7 @@ public class AllergyEndpointsTests : IDisposable
 
     public AllergyEndpointsTests()
     {
-        _client = _factory.CreateClient();
+        _client = _factory.CreateSignedInClient();
     }
 
     [Fact]
@@ -34,13 +34,11 @@ public class AllergyEndpointsTests : IDisposable
     }
 
     [Fact]
-    public async Task GetAllergies_UnknownPatient_ReturnsEmptyList()
+    public async Task GetAllergies_AnotherPatient_IsForbidden()
     {
         var response = await _client.GetAsync($"/api/allergies/patient/{Guid.NewGuid()}");
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var records = await response.Content.ReadFromJsonAsync<List<AllergyRecord>>();
-        Assert.Empty(records!);
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
 
     [Fact]
@@ -91,6 +89,27 @@ public class AllergyEndpointsTests : IDisposable
     }
 
     [Fact]
+    public async Task PostAllergy_WithoutPatientId_IsTheOwnPatients()
+    {
+        var response = await _client.PostAsJsonAsync("/api/allergies",
+            new { Substance = "Aspirin", SnomedCode = "293586001", Source = "Patient PHR" });
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        Assert.Equal(PatientId, (await response.Content.ReadFromJsonAsync<AllergyRecord>())!.PatientId);
+    }
+
+    [Fact]
+    public async Task PostAllergy_ForAnotherPatient_IsForbidden()
+    {
+        var response = await _client.PostAsJsonAsync("/api/allergies", new AllergyRecord
+        {
+            PatientId = Guid.NewGuid(), Substance = "Aspirin", SnomedCode = "293586001", Source = "Patient PHR"
+        });
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
     public async Task DeleteAllergy_KnownId_ReturnsNoContent()
     {
         // Nothing is seeded — create an allergy, then delete it.
@@ -102,6 +121,21 @@ public class AllergyEndpointsTests : IDisposable
         var response = await _client.DeleteAsync($"/api/allergies/{created!.Id}");
 
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task DeleteAllergy_OfAnotherPatient_IsNotFound()
+    {
+        var created = await (await _client.PostAsJsonAsync("/api/allergies", new AllergyRecord
+        {
+            PatientId = PatientId, Substance = "Aspirin", SnomedCode = "293586001", Source = "Patient PHR"
+        })).Content.ReadFromJsonAsync<AllergyRecord>();
+        var (other, _) = _factory.RegisterPatient("j.doe");
+
+        var response = await other.DeleteAsync($"/api/allergies/{created!.Id}");
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.Single((await _client.GetFromJsonAsync<List<AllergyRecord>>($"/api/allergies/patient/{PatientId}"))!);
     }
 
     [Fact]

@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using EHealth.PatientApi.Data;
 using EHealth.PatientApi.Dkg;
 using EHealth.PatientApi.Models;
@@ -9,12 +10,16 @@ public static class AllergyEndpoints
 {
     public static void Map(WebApplication app)
     {
-        var group = app.MapGroup("/api/allergies").WithTags("Allergies");
+        // The allergies of the patient signed in (see UiAccessToken): only their own.
+        var group = app.MapGroup("/api/allergies").WithTags("Allergies")
+            .RequireAuthorization(UiAccessToken.Policy);
 
         // orgId query param: if provided, consent check is enforced (used by hospital/lab)
         group.MapGet("/patient/{patientId:guid}", async (
-            Guid patientId, string? orgId, AppDbContext db) =>
+            Guid patientId, string? orgId, ClaimsPrincipal user, AppDbContext db) =>
         {
+            if (patientId != UiAccessToken.PatientId(user)) return UiAccessToken.NotYours();
+
             if (orgId is not null)
             {
                 var hasConsent = await db.DataConsents.AnyAsync(c =>
@@ -33,9 +38,14 @@ public static class AllergyEndpoints
             return Results.Ok(records);
         });
 
-        group.MapPost("/", async (AllergyRecord allergy, AppDbContext db,
+        group.MapPost("/", async (AllergyRecord allergy, ClaimsPrincipal user, AppDbContext db,
             IHttpClientFactory http, IConfiguration config) =>
         {
+            // No PatientId: the allergy is the signed-in patient's.
+            var own = UiAccessToken.PatientId(user);
+            if (allergy.PatientId != Guid.Empty && allergy.PatientId != own) return UiAccessToken.NotYours();
+            allergy.PatientId = own;
+
             allergy.Id = Guid.NewGuid();
             allergy.RecordedAt = DateTime.UtcNow;
 
@@ -54,9 +64,11 @@ public static class AllergyEndpoints
             return Results.Created($"/api/allergies/{allergy.Id}", allergy);
         });
 
-        group.MapDelete("/{id:guid}", async (Guid id, AppDbContext db) =>
+        group.MapDelete("/{id:guid}", async (Guid id, ClaimsPrincipal user, AppDbContext db) =>
         {
-            var allergy = await db.AllergyRecords.FindAsync(id);
+            // An allergy of another patient is not found, as if it were not there.
+            var own = UiAccessToken.PatientId(user);
+            var allergy = await db.AllergyRecords.FirstOrDefaultAsync(a => a.Id == id && a.PatientId == own);
             if (allergy is null) return Results.NotFound();
             db.AllergyRecords.Remove(allergy);
             await db.SaveChangesAsync();

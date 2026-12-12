@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using EHealth.PatientApi.Data;
 using EHealth.PatientApi.Dkg;
 using EHealth.PatientApi.Models;
@@ -9,14 +10,21 @@ public static class ConsentEndpoints
 {
     public static void Map(WebApplication app)
     {
-        var group = app.MapGroup("/api/consents").WithTags("Consents");
+        // The consents of the patient signed in (see UiAccessToken): only they grant and revoke their own.
+        var group = app.MapGroup("/api/consents").WithTags("Consents")
+            .RequireAuthorization(UiAccessToken.Policy);
 
-        group.MapGet("/patient/{patientId:guid}", async (Guid patientId, AppDbContext db) =>
-            await db.DataConsents
+        group.MapGet("/patient/{patientId:guid}", async (Guid patientId, ClaimsPrincipal user, AppDbContext db) =>
+        {
+            if (patientId != UiAccessToken.PatientId(user)) return UiAccessToken.NotYours();
+            return Results.Ok(await db.DataConsents
                 .Where(c => c.PatientId == patientId)
                 .ToListAsync());
+        });
 
         // Check for an active consent record: 200 OK / 403 Forbidden
+        // Asked server to server (the lab before it stores a result, the pharmacy), with no patient signed in,
+        // so it stays open: it says only whether a consent holds.
         group.MapGet("/check", async (
             Guid patientId, 
             string organizationId, 
@@ -31,17 +39,21 @@ public static class ConsentEndpoints
                 ? Results.Ok(new { granted = true })
                 : Results.Json(new { granted = false, error = $"No active consent from patient {patientId} for organization {organizationId}" },
                     statusCode: 403);
-        });
+        }).AllowAnonymous();
 
         group.MapPost("/", async (
-            DataConsent consent, 
+            DataConsent consent,
+            ClaimsPrincipal user,
             AppDbContext db,
-            IHttpClientFactory http, 
+            IHttpClientFactory http,
             IConfiguration config) =>
         {
-            if (consent.PatientId == Guid.Empty) {
-                return Results.BadRequest(new { error = "PatientId is required" });
+            // No PatientId: the consent is the signed-in patient's.
+            var own = UiAccessToken.PatientId(user);
+            if (consent.PatientId != Guid.Empty && consent.PatientId != own) {
+                return UiAccessToken.NotYours();
             }
+            consent.PatientId = own;
 
             if (string.IsNullOrWhiteSpace(consent.OrganizationId)) {
                 return Results.BadRequest(new { error = "OrganizationId is required" });
@@ -67,12 +79,15 @@ public static class ConsentEndpoints
         });
 
         group.MapDelete("/{id:guid}", async (
-            Guid id, 
+            Guid id,
+            ClaimsPrincipal user,
             AppDbContext db,
-            IHttpClientFactory http, 
+            IHttpClientFactory http,
             IConfiguration config) =>
         {
-            var consent = await db.DataConsents.FindAsync(id);
+            // A consent of another patient is not found, as if it were not there.
+            var own = UiAccessToken.PatientId(user);
+            var consent = await db.DataConsents.FirstOrDefaultAsync(c => c.Id == id && c.PatientId == own);
 
             if (consent is null) {
                 return Results.NotFound();

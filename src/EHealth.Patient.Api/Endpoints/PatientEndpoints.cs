@@ -1,33 +1,36 @@
+using System.Security.Claims;
 using EHealth.PatientApi.Data;
 using EHealth.PatientApi.Models;
 using Microsoft.EntityFrameworkCore;
 
 namespace EHealth.PatientApi.Endpoints;
 
+// The patient record of the PHR owner. The patient signed in (see UiAccessToken) sees, changes and removes their
+// own record only; a record comes to be at POST /auth/register.
 public static class PatientEndpoints
 {
     public static void Map(WebApplication app)
     {
-        var group = app.MapGroup("/api/patients").WithTags("Patients");
+        var group = app.MapGroup("/api/patients").WithTags("Patients")
+            .RequireAuthorization(UiAccessToken.Policy);
 
-        group.MapGet("/", async (AppDbContext db) =>
-            await db.Patients.ToListAsync());
-
-        group.MapGet("/{id:guid}", async (Guid id, AppDbContext db) =>
-            await db.Patients.FindAsync(id) is { } patient
-                ? Results.Ok(patient)
-                : Results.NotFound());
-
-        group.MapPost("/", async (Patient patient, AppDbContext db) =>
+        group.MapGet("/", async (ClaimsPrincipal user, AppDbContext db) =>
         {
-            patient.Id = Guid.NewGuid();
-            db.Patients.Add(patient);
-            await db.SaveChangesAsync();
-            return Results.Created($"/api/patients/{patient.Id}", patient);
+            var own = UiAccessToken.PatientId(user);
+            return await db.Patients.Where(p => p.Id == own).ToListAsync();
         });
 
-        group.MapPut("/{id:guid}", async (Guid id, Patient incoming, AppDbContext db) =>
+        group.MapGet("/{id:guid}", async (Guid id, ClaimsPrincipal user, AppDbContext db) =>
         {
+            if (id != UiAccessToken.PatientId(user)) return UiAccessToken.NotYours();
+            return await db.Patients.FindAsync(id) is { } patient
+                ? Results.Ok(patient)
+                : Results.NotFound();
+        });
+
+        group.MapPut("/{id:guid}", async (Guid id, Patient incoming, ClaimsPrincipal user, AppDbContext db) =>
+        {
+            if (id != UiAccessToken.PatientId(user)) return UiAccessToken.NotYours();
             var patient = await db.Patients.FindAsync(id);
             if (patient is null) return Results.NotFound();
             patient.FirstName = incoming.FirstName;
@@ -39,8 +42,10 @@ public static class PatientEndpoints
             return Results.Ok(patient);
         });
 
-        group.MapDelete("/{id:guid}", async (Guid id, AppDbContext db) =>
+        // Closes the PHR: the record and the sign-in credentials go.
+        group.MapDelete("/{id:guid}", async (Guid id, ClaimsPrincipal user, AppDbContext db) =>
         {
+            if (id != UiAccessToken.PatientId(user)) return UiAccessToken.NotYours();
             var patient = await db.Patients.FindAsync(id);
             if (patient is null) return Results.NotFound();
             db.Patients.Remove(patient);

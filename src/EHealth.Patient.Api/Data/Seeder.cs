@@ -1,4 +1,6 @@
 using EHealth.PatientApi.Models;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
 
 namespace EHealth.PatientApi.Data;
 
@@ -28,4 +30,34 @@ public static class Seeder
         db.SaveChanges();
         return true;
     }
+
+    public const string PasswordConfigKey = "SeedPatientPassword";
+
+    // Sign-in credentials of the seeded patient: login e.carter, the demo password SeedPatientPassword (default
+    // "demo"). Patients who register get theirs at POST /auth/register.
+    public static void SeedCredentials(AppDbContext db, IConfiguration config)
+    {
+        CreateCredentialTable(db);
+        if (db.PatientCredentials.Any(c => c.PatientId == Pat1) || !db.Patients.Any(p => p.Id == Pat1)) return;
+
+        var credential = new PatientCredential { PatientId = Pat1, Login = "e.carter" };
+        credential.PasswordHash = new PasswordHasher<PatientCredential>()
+            .HashPassword(credential, config[PasswordConfigKey] ?? "demo");
+        db.PatientCredentials.Add(credential);
+        db.SaveChanges();
+    }
+
+    // EnsureCreated makes the tables only in a new database file; in a file made before the credentials
+    // came, their table is made here, as EnsureCreated makes it (see AppDbContext).
+    private static void CreateCredentialTable(AppDbContext db) => db.Database.ExecuteSqlRaw("""
+        CREATE TABLE IF NOT EXISTS "PatientCredentials" (
+            "Id" TEXT NOT NULL CONSTRAINT "PK_PatientCredentials" PRIMARY KEY,
+            "PatientId" TEXT NOT NULL,
+            "Login" TEXT NOT NULL,
+            "PasswordHash" TEXT NOT NULL,
+            CONSTRAINT "FK_PatientCredentials_Patients_PatientId" FOREIGN KEY ("PatientId") REFERENCES "Patients" ("Id") ON DELETE CASCADE
+        );
+        CREATE UNIQUE INDEX IF NOT EXISTS "IX_PatientCredentials_Login" ON "PatientCredentials" ("Login");
+        CREATE UNIQUE INDEX IF NOT EXISTS "IX_PatientCredentials_PatientId" ON "PatientCredentials" ("PatientId");
+        """);
 }
