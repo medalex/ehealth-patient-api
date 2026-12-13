@@ -58,6 +58,9 @@ public static class ConsentEndpoints
             if (string.IsNullOrWhiteSpace(consent.OrganizationId)) {
                 return Results.BadRequest(new { error = "OrganizationId is required" });
             }
+            if (string.IsNullOrWhiteSpace(consent.CustodianId)) {
+                consent.CustodianId = consent.OrganizationId;
+            }
 
             consent.Id = Guid.NewGuid();
             consent.GrantedAt = DateTime.UtcNow;

@@ -47,6 +47,25 @@ public static class Seeder
         db.SaveChanges();
     }
 
+    // EnsureCreated makes the columns only in a new database file; in a file made before consents named their
+    // custodian, the column is added here, as EnsureCreated makes it (see DataConsent).
+    public static void AddConsentCustodianColumn(AppDbContext db)
+    {
+        var connection = db.Database.GetDbConnection();
+        db.Database.OpenConnection();
+        try
+        {
+            using var columns = connection.CreateCommand();
+            columns.CommandText = "SELECT COUNT(*) FROM pragma_table_info('DataConsents') WHERE name = 'CustodianId'";
+            if (Convert.ToInt64(columns.ExecuteScalar()) == 0)
+                db.Database.ExecuteSqlRaw("ALTER TABLE \"DataConsents\" ADD COLUMN \"CustodianId\" TEXT NULL");
+        }
+        finally
+        {
+            db.Database.CloseConnection();
+        }
+    }
+
     // EnsureCreated makes the tables only in a new database file; in a file made before the credentials
     // came, their table is made here, as EnsureCreated makes it (see AppDbContext).
     private static void CreateCredentialTable(AppDbContext db) => db.Database.ExecuteSqlRaw("""

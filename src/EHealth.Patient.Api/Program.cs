@@ -43,6 +43,7 @@ using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
     db.Database.EnsureCreated();
+    Seeder.AddConsentCustodianColumn(db);
 
     // On a fresh seed, anchor seeded records in DKG so MFSSIA can resolve them via SPARQL:
     //   - consents  → physician-access gate (C-DOC-AUTHZ)

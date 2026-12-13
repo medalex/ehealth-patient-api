@@ -7,7 +7,7 @@ namespace EHealth.PatientApi.Dkg;
 // Uses the JSON-LD consent endpoints (not raw Turtle /rdf): the DKG node stores
 // raw Turtle but does NOT parse it into queryable triples, so the C-DOC-AUTHZ
 // gate SPARQL would never find a Turtle-published consent. JSON-LD via createAsset
-// produces proper triples (rx:patient, rx:consentCovers, rx:validUntil).
+// produces proper triples (rx:patient, rx:consentCovers, rx:consentCoversCustodian, rx:validUntil).
 public static class ConsentDkg
 {
     public static async Task<string?> PublishAsync(
@@ -31,6 +31,7 @@ public static class ConsentDkg
                     consentId = consent.Id.ToString(),
                     patientId = consent.PatientId.ToString(),
                     organizationId = consent.OrganizationId,
+                    custodianId = consent.CustodianId ?? consent.OrganizationId,
                     grantedAt = consent.GrantedAt.ToUniversalTime().ToString("O"),
                     validUntil = validUntil.ToUniversalTime().ToString("O"),
                 }

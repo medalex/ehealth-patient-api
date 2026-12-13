@@ -54,6 +54,27 @@ public class ConsentEndpointsTests : IDisposable
     }
 
     [Fact]
+    public async Task PostConsent_WithoutCustodian_OpensTheOrganizationsOwnRecords()
+    {
+        var response = await _client.PostAsJsonAsync("/api/consents", new { OrganizationId = "hospital-1" });
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        Assert.Equal("hospital-1", (await response.Content.ReadFromJsonAsync<DataConsent>())!.CustodianId);
+    }
+
+    [Fact]
+    public async Task PostConsent_WithCustodian_KeepsIt()
+    {
+        var response = await _client.PostAsJsonAsync("/api/consents",
+            new { OrganizationId = "hospital-1", CustodianId = "lab-1" });
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var created = await response.Content.ReadFromJsonAsync<DataConsent>();
+        Assert.Equal("hospital-1", created!.OrganizationId);
+        Assert.Equal("lab-1", created.CustodianId);
+    }
+
+    [Fact]
     public async Task PostConsent_WithoutPatientId_IsTheOwnPatients()
     {
         var response = await _client.PostAsJsonAsync("/api/consents", new { OrganizationId = "lab-1" });
