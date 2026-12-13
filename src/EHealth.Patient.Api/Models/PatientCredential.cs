@@ -5,7 +5,7 @@ namespace EHealth.PatientApi.Models;
 public class PatientCredential
 {
     public Guid Id { get; set; } = Guid.NewGuid();
-    public Guid PatientId { get; set; }
+    public string PatientId { get; set; } = default!;
     public string Login { get; set; } = default!;
     public string PasswordHash { get; set; } = default!;
 }

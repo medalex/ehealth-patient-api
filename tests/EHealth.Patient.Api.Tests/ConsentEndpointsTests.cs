@@ -9,7 +9,7 @@ public class ConsentEndpointsTests : IDisposable
 {
     private readonly TestFactory _factory = new();
     private readonly HttpClient _client;
-    private static readonly Guid PatientId = Guid.Parse("00000000-0000-0000-0000-000000000001");
+    private const string PatientId = "did:mfssia:patient:00000000-0000-0000-0000-000000000001";
 
     public ConsentEndpointsTests()
     {
@@ -31,7 +31,7 @@ public class ConsentEndpointsTests : IDisposable
     [Fact]
     public async Task GetConsents_AnotherPatient_IsForbidden()
     {
-        var response = await _client.GetAsync($"/api/consents/patient/{Guid.NewGuid()}");
+        var response = await _client.GetAsync($"/api/consents/patient/{PatientDid.New()}");
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
@@ -87,7 +87,7 @@ public class ConsentEndpointsTests : IDisposable
     public async Task PostConsent_ForAnotherPatient_IsForbidden()
     {
         var response = await _client.PostAsJsonAsync("/api/consents",
-            new DataConsent { PatientId = Guid.NewGuid(), OrganizationId = "lab-1" });
+            new DataConsent { PatientId = PatientDid.New(), OrganizationId = "lab-1" });
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }

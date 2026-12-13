@@ -39,7 +39,7 @@ public class AuthEndpointsTests : IDisposable
         Assert.Equal(30 * 60, body.GetProperty("expiresIn").GetInt32());
         Assert.Equal("Carter", body.GetProperty("patient").GetProperty("lastName").GetString());
         var token = new JsonWebToken(body.GetProperty("accessToken").GetString());
-        Assert.Equal("00000000-0000-0000-0000-000000000001", token.Subject);
+        Assert.Equal("did:mfssia:patient:00000000-0000-0000-0000-000000000001", token.Subject);
         Assert.Equal(UiAccessToken.Issuer, token.Issuer);
         Assert.Equal([UiAccessToken.Audience], token.Audiences);
         Assert.Equal("at+jwt", token.Typ);
@@ -74,8 +74,9 @@ public class AuthEndpointsTests : IDisposable
 
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         var body = await response.Content.ReadFromJsonAsync<JsonElement>();
-        var id = body.GetProperty("patient").GetProperty("id").GetGuid();
-        Assert.Equal(id.ToString(), new JsonWebToken(body.GetProperty("accessToken").GetString()).Subject);
+        var id = body.GetProperty("patient").GetProperty("id").GetString();
+        Assert.True(PatientDid.IsValid(id));
+        Assert.Equal(id, new JsonWebToken(body.GetProperty("accessToken").GetString()).Subject);
 
         var client = _factory.CreateClient();
         client.DefaultRequestHeaders.Authorization =
@@ -121,7 +122,7 @@ public class AuthEndpointsTests : IDisposable
     [Fact]
     public async Task InternalEndpoints_WithoutToken_AreUnauthorized()
     {
-        var id = "00000000-0000-0000-0000-000000000001";
+        var id = "did:mfssia:patient:00000000-0000-0000-0000-000000000001";
         foreach (var path in new[] { "/api/patients", $"/api/allergies/patient/{id}", $"/api/consents/patient/{id}" })
             Assert.Equal(HttpStatusCode.Unauthorized, (await _client.GetAsync(path)).StatusCode);
     }

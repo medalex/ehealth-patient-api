@@ -6,7 +6,7 @@ namespace EHealth.PatientApi.Data;
 
 public static class Seeder
 {
-    private static readonly Guid Pat1 = Guid.Parse("00000000-0000-0000-0000-000000000001");
+    private const string Pat1 = "did:mfssia:patient:00000000-0000-0000-0000-000000000001";
 
     // Returns true if the database was seeded (false if it was already populated).
     public static bool Seed(AppDbContext db)

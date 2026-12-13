@@ -13,7 +13,7 @@ public static class ExternalAccessEndpoints
         (services, patientId) => services.GetRequiredService<AppDbContext>().Patients.AnyAsync(p => p.Id == patientId));
 
     private static async Task<IReadOnlyList<(DateTime Time, object Record)>> Fetch(
-        IServiceProvider services, string type, Guid patientId, string? metric, DateTime? start, DateTime? end)
+        IServiceProvider services, string type, string patientId, string? metric, DateTime? start, DateTime? end)
     {
         var db = services.GetRequiredService<AppDbContext>();
         switch (type)

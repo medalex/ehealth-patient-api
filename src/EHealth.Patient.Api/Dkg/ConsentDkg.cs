@@ -29,7 +29,7 @@ public static class ConsentDkg
                 new
                 {
                     consentId = consent.Id.ToString(),
-                    patientId = consent.PatientId.ToString(),
+                    patientId = consent.PatientId,
                     organizationId = consent.OrganizationId,
                     custodianId = consent.CustodianId ?? consent.OrganizationId,
                     grantedAt = consent.GrantedAt.ToUniversalTime().ToString("O"),

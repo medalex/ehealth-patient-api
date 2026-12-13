@@ -4,7 +4,7 @@ namespace EHealth.PatientApi.Models;
 public class PhrNote
 {
     public Guid Id { get; set; } = Guid.NewGuid();
-    public Guid PatientId { get; set; }
+    public string PatientId { get; set; } = default!;
     public string Text { get; set; } = default!;
     public DateTime RecordedAt { get; set; } = DateTime.UtcNow;
 }

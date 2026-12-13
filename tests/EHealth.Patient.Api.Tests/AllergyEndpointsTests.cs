@@ -9,7 +9,7 @@ public class AllergyEndpointsTests : IDisposable
 {
     private readonly TestFactory _factory = new();
     private readonly HttpClient _client;
-    private static readonly Guid PatientId = Guid.Parse("00000000-0000-0000-0000-000000000001");
+    private const string PatientId = "did:mfssia:patient:00000000-0000-0000-0000-000000000001";
 
     public AllergyEndpointsTests()
     {
@@ -36,7 +36,7 @@ public class AllergyEndpointsTests : IDisposable
     [Fact]
     public async Task GetAllergies_AnotherPatient_IsForbidden()
     {
-        var response = await _client.GetAsync($"/api/allergies/patient/{Guid.NewGuid()}");
+        var response = await _client.GetAsync($"/api/allergies/patient/{PatientDid.New()}");
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
@@ -103,7 +103,7 @@ public class AllergyEndpointsTests : IDisposable
     {
         var response = await _client.PostAsJsonAsync("/api/allergies", new AllergyRecord
         {
-            PatientId = Guid.NewGuid(), Substance = "Aspirin", SnomedCode = "293586001", Source = "Patient PHR"
+            PatientId = PatientDid.New(), Substance = "Aspirin", SnomedCode = "293586001", Source = "Patient PHR"
         });
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);

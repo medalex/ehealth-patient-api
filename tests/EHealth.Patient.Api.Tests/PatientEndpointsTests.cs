@@ -9,7 +9,7 @@ public class PatientEndpointsTests : IDisposable
 {
     private readonly TestFactory _factory = new();
     private readonly HttpClient _client;
-    private static readonly Guid PatientId = Guid.Parse("00000000-0000-0000-0000-000000000001");
+    private const string PatientId = "did:mfssia:patient:00000000-0000-0000-0000-000000000001";
 
     public PatientEndpointsTests()
     {
@@ -46,7 +46,7 @@ public class PatientEndpointsTests : IDisposable
         var (_, other) = _factory.RegisterPatient("j.doe");
 
         Assert.Equal(HttpStatusCode.Forbidden, (await _client.GetAsync($"/api/patients/{other}")).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await _client.GetAsync($"/api/patients/{Guid.NewGuid()}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _client.GetAsync($"/api/patients/{PatientDid.New()}")).StatusCode);
     }
 
     [Fact]

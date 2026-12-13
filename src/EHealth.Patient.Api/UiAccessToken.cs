@@ -52,7 +52,7 @@ public static class UiAccessToken
     }
 
     // A token for the patient signed in, and its lifetime in seconds.
-    public static (string Token, int ExpiresIn) Issue(UiSigningKey key, Guid patientId, string name, IConfiguration config)
+    public static (string Token, int ExpiresIn) Issue(UiSigningKey key, string patientId, string name, IConfiguration config)
     {
         var ttl = TimeSpan.FromMinutes(int.TryParse(config[TtlConfigKey], out var minutes) && minutes > 0 ? minutes : 30);
         var now = DateTime.UtcNow;
@@ -66,7 +66,7 @@ public static class UiAccessToken
             Expires = now + ttl,
             Claims = new Dictionary<string, object>
             {
-                [JwtRegisteredClaimNames.Sub] = patientId.ToString(),
+                [JwtRegisteredClaimNames.Sub] = patientId,
                 ["name"] = name,
                 [JwtRegisteredClaimNames.Jti] = Guid.NewGuid().ToString("N"),
             },
@@ -75,8 +75,8 @@ public static class UiAccessToken
         return (token, (int)ttl.TotalSeconds);
     }
 
-    // The id of the patient the token was issued to.
-    public static Guid PatientId(ClaimsPrincipal user) => Guid.Parse(user.FindFirst(JwtRegisteredClaimNames.Sub)!.Value);
+    // The DID of the patient the token was issued to.
+    public static string PatientId(ClaimsPrincipal user) => user.FindFirst(JwtRegisteredClaimNames.Sub)!.Value;
 
     // 403 for a request that names another patient than the one signed in.
     public static IResult NotYours() => Results.Json(

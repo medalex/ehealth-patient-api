@@ -4,7 +4,7 @@ public enum Gender { Male, Female, Other }
 
 public class Patient
 {
-    public Guid Id { get; set; } = Guid.NewGuid();
+    public string Id { get; set; } = PatientDid.New(); // see PatientDid
     public string FirstName { get; set; } = default!;
     public string LastName { get; set; } = default!;
     public DateOnly DateOfBirth { get; set; }

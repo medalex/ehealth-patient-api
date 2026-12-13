@@ -42,7 +42,7 @@ public class TestFactory : WebApplicationFactory<Program>
             .GetAwaiter().GetResult(), out _);
 
     // A client signed in as a patient who has just registered, and the id of that patient.
-    public (HttpClient Client, Guid PatientId) RegisterPatient(string login)
+    public (HttpClient Client, string PatientId) RegisterPatient(string login)
     {
         var client = Authorized(CreateClient().PostAsJsonAsync("/auth/register", new
         {
@@ -52,11 +52,11 @@ public class TestFactory : WebApplicationFactory<Program>
         return (client, patientId);
     }
 
-    private HttpClient Authorized(HttpResponseMessage response, out Guid patientId)
+    private HttpClient Authorized(HttpResponseMessage response, out string patientId)
     {
         response.EnsureSuccessStatusCode();
         var body = response.Content.ReadFromJsonAsync<JsonElement>().GetAwaiter().GetResult();
-        patientId = body.GetProperty("patient").GetProperty("id").GetGuid();
+        patientId = body.GetProperty("patient").GetProperty("id").GetString()!;
         var client = CreateClient();
         client.DefaultRequestHeaders.Authorization =
             new AuthenticationHeaderValue("Bearer", body.GetProperty("accessToken").GetString());

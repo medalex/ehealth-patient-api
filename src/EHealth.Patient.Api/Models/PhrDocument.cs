@@ -5,7 +5,7 @@ namespace EHealth.PatientApi.Models;
 public class PhrDocument
 {
     public Guid Id { get; set; } = Guid.NewGuid();
-    public Guid PatientId { get; set; }
+    public string PatientId { get; set; } = default!;
     public string Title { get; set; } = default!;
     public string FileName { get; set; } = default!;
     public string ContentType { get; set; } = "application/pdf";

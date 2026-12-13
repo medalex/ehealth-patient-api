@@ -29,7 +29,7 @@ public static class AllergyDkg
                     type = "Allergy",
                     iris = new Dictionary<string, string>
                     {
-                        ["hasPatient"] = $"urn:patient:{allergy.PatientId}",
+                        ["hasPatient"] = allergy.PatientId!,
                         ["hasSubstance"] = $"rx:{allergy.Substance}",
                         ["hasSource"] = $"urn:org:{sourceSlug}",
                     },

@@ -14,7 +14,7 @@ public static class ConsentEndpoints
         var group = app.MapGroup("/api/consents").WithTags("Consents")
             .RequireAuthorization(UiAccessToken.Policy);
 
-        group.MapGet("/patient/{patientId:guid}", async (Guid patientId, ClaimsPrincipal user, AppDbContext db) =>
+        group.MapGet("/patient/{patientId}", async (string patientId, ClaimsPrincipal user, AppDbContext db) =>
         {
             if (patientId != UiAccessToken.PatientId(user)) return UiAccessToken.NotYours();
             return Results.Ok(await db.DataConsents
@@ -26,7 +26,7 @@ public static class ConsentEndpoints
         // Asked server to server (the lab before it stores a result, the pharmacy), with no patient signed in,
         // so it stays open: it says only whether a consent holds.
         group.MapGet("/check", async (
-            Guid patientId, 
+            string patientId, 
             string organizationId, 
             AppDbContext db) =>
         {
@@ -50,7 +50,7 @@ public static class ConsentEndpoints
         {
             // No PatientId: the consent is the signed-in patient's.
             var own = UiAccessToken.PatientId(user);
-            if (consent.PatientId != Guid.Empty && consent.PatientId != own) {
+            if (!string.IsNullOrEmpty(consent.PatientId) && consent.PatientId != own) {
                 return UiAccessToken.NotYours();
             }
             consent.PatientId = own;

@@ -15,8 +15,8 @@ public static class AllergyEndpoints
             .RequireAuthorization(UiAccessToken.Policy);
 
         // orgId query param: if provided, consent check is enforced (used by hospital/lab)
-        group.MapGet("/patient/{patientId:guid}", async (
-            Guid patientId, string? orgId, ClaimsPrincipal user, AppDbContext db) =>
+        group.MapGet("/patient/{patientId}", async (
+            string patientId, string? orgId, ClaimsPrincipal user, AppDbContext db) =>
         {
             if (patientId != UiAccessToken.PatientId(user)) return UiAccessToken.NotYours();
 
@@ -43,7 +43,7 @@ public static class AllergyEndpoints
         {
             // No PatientId: the allergy is the signed-in patient's.
             var own = UiAccessToken.PatientId(user);
-            if (allergy.PatientId != Guid.Empty && allergy.PatientId != own) return UiAccessToken.NotYours();
+            if (!string.IsNullOrEmpty(allergy.PatientId) && allergy.PatientId != own) return UiAccessToken.NotYours();
             allergy.PatientId = own;
 
             allergy.Id = Guid.NewGuid();

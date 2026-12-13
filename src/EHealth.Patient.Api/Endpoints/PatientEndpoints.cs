@@ -20,7 +20,7 @@ public static class PatientEndpoints
             return await db.Patients.Where(p => p.Id == own).ToListAsync();
         });
 
-        group.MapGet("/{id:guid}", async (Guid id, ClaimsPrincipal user, AppDbContext db) =>
+        group.MapGet("/{id}", async (string id, ClaimsPrincipal user, AppDbContext db) =>
         {
             if (id != UiAccessToken.PatientId(user)) return UiAccessToken.NotYours();
             return await db.Patients.FindAsync(id) is { } patient
@@ -28,7 +28,7 @@ public static class PatientEndpoints
                 : Results.NotFound();
         });
 
-        group.MapPut("/{id:guid}", async (Guid id, Patient incoming, ClaimsPrincipal user, AppDbContext db) =>
+        group.MapPut("/{id}", async (string id, Patient incoming, ClaimsPrincipal user, AppDbContext db) =>
         {
             if (id != UiAccessToken.PatientId(user)) return UiAccessToken.NotYours();
             var patient = await db.Patients.FindAsync(id);
@@ -43,7 +43,7 @@ public static class PatientEndpoints
         });
 
         // Closes the PHR: the record and the sign-in credentials go.
-        group.MapDelete("/{id:guid}", async (Guid id, ClaimsPrincipal user, AppDbContext db) =>
+        group.MapDelete("/{id}", async (string id, ClaimsPrincipal user, AppDbContext db) =>
         {
             if (id != UiAccessToken.PatientId(user)) return UiAccessToken.NotYours();
             var patient = await db.Patients.FindAsync(id);
